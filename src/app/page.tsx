@@ -1,103 +1,81 @@
-import Image from "next/image";
+import { HomeSidebar } from "@/components/layout/sidebar/home-sidebar"
+import { PageLayout } from "@/components/layout/page-layout"
+import { LatestProductCard } from "@/components/products/latest-product-card"
+import { Badge } from "@/components/ui/badge"
+import { getCollectionProducts, getCollections, getProducts } from "@/lib/shopify"
+import { getLabelPosition } from "../lib/utils"
+import type { Product } from "../lib/shopify/types"
+import { getDrivers } from "@/lib/openf1/client"
 
-export default function Home() {
+export default async function Home() {
+  const collections = await getCollections()
+  const drivers = await getDrivers({ year: new Date().getFullYear() })
+
+  let featuredProducts: Product[] = []
+
+  try {
+    if (collections.length > 0) {
+      featuredProducts = await getCollectionProducts({ collection: collections[0].handle })
+    } else {
+      const allProducts = await getProducts({})
+      featuredProducts = allProducts.slice(0, 8)
+    }
+  } catch (error) {
+    console.error("Error fetching featured products:", error)
+    featuredProducts = []
+  }
+
+  const [lastProduct, ...restProducts] = featuredProducts
+
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+    <PageLayout>
+      <div className="min-h-screen">
+        <div className="container mx-auto px-4 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
+            <HomeSidebar collections={collections} />
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+            <main className="lg:col-span-8 space-y-8">
+              <div className="flex justify-center lg:justify-start">
+                <Badge variant="outline" className="text-sm font-medium px-4 py-2">
+                  Latest Drop
+                </Badge>
+              </div>
+
+              {drivers?.length > 0 && (
+                <div className="rounded-md border p-4">
+                  <h2 className="text-sm font-semibold mb-3">Current Drivers</h2>
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {drivers.slice(0, 10).map(d => (
+                      <li key={`${d.driver_number}-${d.name_acronym}`} className="text-sm text-muted-foreground">
+                        #{d.driver_number} {d.full_name || d.broadcast_name} — {d.team_name}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {featuredProducts.length > 0 && (
+                <div className="space-y-8">
+                  <div className="mb-12">
+                    <LatestProductCard product={lastProduct} principal className="w-full" />
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
+                    {restProducts.map((product: Product, index: number) => (
+                      <LatestProductCard
+                        key={product.id}
+                        product={product}
+                        labelPosition={getLabelPosition(index)}
+                        className="w-full"
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </main>
+          </div>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
-  );
+      </div>
+    </PageLayout>
+  )
 }
