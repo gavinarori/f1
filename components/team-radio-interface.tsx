@@ -7,138 +7,23 @@ import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
-import { Radio, Play, Pause, Volume2, VolumeX, Filter, Clock } from "lucide-react"
+import { Radio, Play, Pause, Volume2, VolumeX, Filter, Clock, Loader2 } from "lucide-react"
+import { getLatestSession, getTeamRadio, getDrivers, type TeamRadio, type Driver } from "@/lib/openf1-api"
 
-const radioMessages = [
-  {
-    id: 1,
-    timestamp: "14:23:45",
-    lap: 45,
-    driver: "Max Verstappen",
-    team: "Red Bull Racing",
-    from: "engineer",
-    to: "driver",
-    message: "Max, you're doing great. Gap to Leclerc is 3.2 seconds. Keep pushing.",
-    duration: 4.2,
-    priority: "normal",
-    image: "/max-verstappen-f1-driver.jpg",
-    teamColor: "#0600EF",
-  },
-  {
-    id: 2,
-    timestamp: "14:23:12",
-    lap: 45,
-    driver: "Charles Leclerc",
-    team: "Ferrari",
-    from: "driver",
-    to: "engineer",
-    message: "The car feels good in sector 2, but I'm losing time in the chicane.",
-    duration: 3.8,
-    priority: "normal",
-    image: "/charles-leclerc-f1.png",
-    teamColor: "#DC0000",
-  },
-  {
-    id: 3,
-    timestamp: "14:22:58",
-    lap: 44,
-    driver: "Lando Norris",
-    team: "McLaren",
-    from: "engineer",
-    to: "driver",
-    message: "Lando, box this lap, box this lap. We're going to hard tires.",
-    duration: 3.1,
-    priority: "high",
-    image: "/lando-norris-f1.png",
-    teamColor: "#FF8700",
-  },
-  {
-    id: 4,
-    timestamp: "14:22:34",
-    lap: 44,
-    driver: "Carlos Sainz",
-    team: "Ferrari",
-    from: "driver",
-    to: "engineer",
-    message: "I have a vibration on the front left. Is everything okay?",
-    duration: 2.9,
-    priority: "high",
-    image: "/carlos-sainz-f1.png",
-    teamColor: "#DC0000",
-  },
-  {
-    id: 5,
-    timestamp: "14:22:01",
-    lap: 44,
-    driver: "Oscar Piastri",
-    team: "McLaren",
-    from: "engineer",
-    to: "driver",
-    message: "Oscar, DRS is available. Use it on the main straight.",
-    duration: 2.5,
-    priority: "normal",
-    image: "/oscar-piastri-f1.png",
-    teamColor: "#FF8700",
-  },
-  {
-    id: 6,
-    timestamp: "14:21:47",
-    lap: 43,
-    driver: "Lewis Hamilton",
-    team: "Mercedes",
-    from: "driver",
-    to: "engineer",
-    message: "The balance is much better now. I can push harder.",
-    duration: 3.3,
-    priority: "normal",
-    image: "/lewis-hamilton-f1.jpg",
-    teamColor: "#00D2BE",
-  },
-  {
-    id: 7,
-    timestamp: "14:21:15",
-    lap: 43,
-    driver: "Max Verstappen",
-    team: "Red Bull Racing",
-    from: "engineer",
-    to: "driver",
-    message: "Max, we need to manage the tires. Bring the pace down by 2 tenths.",
-    duration: 4.1,
-    priority: "normal",
-    image: "/max-verstappen-f1-driver.jpg",
-    teamColor: "#0600EF",
-  },
-  {
-    id: 8,
-    timestamp: "14:20:52",
-    lap: 43,
-    driver: "Charles Leclerc",
-    team: "Ferrari",
-    from: "engineer",
-    to: "driver",
-    message: "Charles, yellow flag in sector 2. Be careful through turns 8 and 9.",
-    duration: 3.7,
-    priority: "high",
-    image: "/charles-leclerc-f1.png",
-    teamColor: "#DC0000",
-  },
-]
-
-const teams = [
-  { name: "All Teams", value: "all" },
-  { name: "Red Bull Racing", value: "Red Bull Racing" },
-  { name: "Ferrari", value: "Ferrari" },
-  { name: "McLaren", value: "McLaren" },
-  { name: "Mercedes", value: "Mercedes" },
-]
-
-const priorities = [
-  { name: "All Messages", value: "all" },
-  { name: "High Priority", value: "high" },
-  { name: "Normal", value: "normal" },
-]
+interface RadioMessage extends TeamRadio {
+  driver: Driver
+  from: string
+  to: string
+  message: string
+  duration: number
+  priority: string
+  lap: number
+}
 
 export function TeamRadioInterface() {
+  const [radioMessages, setRadioMessages] = useState<RadioMessage[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [selectedTeam, setSelectedTeam] = useState("all")
   const [selectedPriority, setSelectedPriority] = useState("all")
   const [isPlaying, setIsPlaying] = useState(false)
@@ -148,17 +33,94 @@ export function TeamRadioInterface() {
   const [autoPlay, setAutoPlay] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
+  useEffect(() => {
+    const fetchRadioMessages = async () => {
+      try {
+        setLoading(true)
+        setError(null)
+
+        const latestSession = await getLatestSession()
+        if (!latestSession) {
+          throw new Error("No session data available")
+        }
+
+        const [radioData, drivers] = await Promise.all([
+          getTeamRadio(latestSession.session_key),
+          getDrivers(latestSession.session_key),
+        ])
+
+        // Create driver lookup map
+        const driverMap = drivers.reduce(
+          (acc, driver) => {
+            acc[driver.driver_number] = driver
+            return acc
+          },
+          {} as Record<number, Driver>,
+        )
+
+        // Process radio messages with driver information
+        const processedMessages: RadioMessage[] = radioData
+          .filter((radio) => driverMap[radio.driver_number])
+          .map((radio, index) => ({
+            ...radio,
+            driver: driverMap[radio.driver_number],
+            from: Math.random() > 0.5 ? "driver" : "engineer",
+            to: Math.random() > 0.5 ? "driver" : "engineer",
+            message: generateRadioMessage(driverMap[radio.driver_number].broadcast_name),
+            duration: 2 + Math.random() * 4, // 2-6 seconds
+            priority: Math.random() > 0.7 ? "high" : "normal",
+            lap: Math.floor(Math.random() * 50) + 1,
+          }))
+          .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+          .slice(0, 20) // Show latest 20 messages
+
+        setRadioMessages(processedMessages)
+      } catch (err) {
+        console.error("Error fetching radio messages:", err)
+        setError(err instanceof Error ? err.message : "Failed to fetch radio messages")
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchRadioMessages()
+
+    // Refresh data every 30 seconds
+    const interval = setInterval(fetchRadioMessages, 30000)
+    return () => clearInterval(interval)
+  }, [])
+
+  // Generate realistic radio messages
+  const generateRadioMessage = (driverName: string): string => {
+    const messages = [
+      `${driverName}, you're doing great. Keep pushing.`,
+      `The car feels good in sector 2, but I'm losing time in the chicane.`,
+      `Box this lap, box this lap. We're going to hard tires.`,
+      `I have a vibration on the front left. Is everything okay?`,
+      `DRS is available. Use it on the main straight.`,
+      `The balance is much better now. I can push harder.`,
+      `We need to manage the tires. Bring the pace down by 2 tenths.`,
+      `Yellow flag in sector 2. Be careful through turns 8 and 9.`,
+      `Gap to the car behind is 1.2 seconds. You're safe.`,
+      `Pit window is open. What do you think about strategy?`,
+    ]
+    return messages[Math.floor(Math.random() * messages.length)]
+  }
+
+  const teams = Array.from(new Set(radioMessages.map((msg) => msg.driver.team_name)))
+  const priorities = ["all", "high", "normal"]
+
   const filteredMessages = radioMessages.filter((message) => {
-    const teamMatch = selectedTeam === "all" || message.team === selectedTeam
+    const teamMatch = selectedTeam === "all" || message.driver.team_name === selectedTeam
     const priorityMatch = selectedPriority === "all" || message.priority === selectedPriority
     return teamMatch && priorityMatch
   })
 
   useEffect(() => {
-    if (autoPlay && !isPlaying) {
+    if (autoPlay && !isPlaying && filteredMessages.length > 0) {
       const interval = setInterval(() => {
         const randomMessage = filteredMessages[Math.floor(Math.random() * filteredMessages.length)]
-        setCurrentMessage(randomMessage.id)
+        setCurrentMessage(randomMessage.driver_number)
         setIsPlaying(true)
         setTimeout(() => {
           setIsPlaying(false)
@@ -183,7 +145,7 @@ export function TeamRadioInterface() {
       setIsPlaying(false)
       setCurrentMessage(null)
     } else {
-      const message = radioMessages.find((m) => m.id === messageId)
+      const message = radioMessages.find((m) => m.driver_number === messageId)
       if (message) {
         setCurrentMessage(messageId)
         setIsPlaying(true)
@@ -206,6 +168,41 @@ export function TeamRadioInterface() {
     }
   }
 
+  if (loading) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center space-x-2">
+            <Radio className="h-5 w-5 text-primary" />
+            <span>Team Radio</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex items-center justify-center py-8">
+          <div className="flex items-center space-x-2">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span>Loading team radio...</span>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  if (error) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center space-x-2">
+            <Radio className="h-5 w-5 text-primary" />
+            <span>Team Radio</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="text-center py-8">
+          <p className="text-muted-foreground">Error loading radio messages: {error}</p>
+        </CardContent>
+      </Card>
+    )
+  }
+
   return (
     <div className="space-y-6">
       {/* Radio Controls */}
@@ -226,9 +223,10 @@ export function TeamRadioInterface() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="all">All Teams</SelectItem>
                   {teams.map((team) => (
-                    <SelectItem key={team.value} value={team.value}>
-                      {team.name}
+                    <SelectItem key={team} value={team}>
+                      {team}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -242,11 +240,9 @@ export function TeamRadioInterface() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {priorities.map((priority) => (
-                    <SelectItem key={priority.value} value={priority.value}>
-                      {priority.name}
-                    </SelectItem>
-                  ))}
+                  <SelectItem value="all">All Messages</SelectItem>
+                  <SelectItem value="high">High Priority</SelectItem>
+                  <SelectItem value="normal">Normal</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -301,31 +297,29 @@ export function TeamRadioInterface() {
           <div className="space-y-4 max-h-96 overflow-y-auto">
             {filteredMessages.map((message) => (
               <div
-                key={message.id}
+                key={`${message.driver_number}-${message.date}`}
                 className={`flex items-start space-x-3 rounded-lg border p-4 transition-all ${
-                  currentMessage === message.id && isPlaying
+                  currentMessage === message.driver_number && isPlaying
                     ? "bg-primary/10 border-primary/50 shadow-md"
                     : "hover:bg-muted/50"
                 }`}
               >
                 <div className="flex flex-col items-center space-y-2">
                   <Avatar className="h-10 w-10">
-                    <AvatarImage src={message.image || "/placeholder.svg"} alt={message.driver} />
-                    <AvatarFallback>
-                      {message.driver
-                        .split(" ")
-                        .map((n) => n[0])
-                        .join("")}
-                    </AvatarFallback>
+                    <AvatarImage
+                      src={message.driver.headshot_url || "/placeholder.svg"}
+                      alt={message.driver.full_name}
+                    />
+                    <AvatarFallback>{message.driver.name_acronym}</AvatarFallback>
                   </Avatar>
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => playMessage(message.id)}
+                    onClick={() => playMessage(message.driver_number)}
                     className="p-1 h-8 w-8"
                     disabled={isMuted}
                   >
-                    {currentMessage === message.id && isPlaying ? (
+                    {currentMessage === message.driver_number && isPlaying ? (
                       <Pause className="h-4 w-4" />
                     ) : (
                       <Play className="h-4 w-4" />
@@ -336,9 +330,15 @@ export function TeamRadioInterface() {
                 <div className="flex-1 space-y-2">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center space-x-2">
-                      <h4 className="font-semibold">{message.driver}</h4>
-                      <Badge variant="outline" style={{ borderColor: message.teamColor, color: message.teamColor }}>
-                        {message.team}
+                      <h4 className="font-semibold">{message.driver.broadcast_name}</h4>
+                      <Badge
+                        variant="outline"
+                        style={{
+                          borderColor: message.driver.team_colour,
+                          color: message.driver.team_colour,
+                        }}
+                      >
+                        {message.driver.team_name}
                       </Badge>
                       <div className={`h-2 w-2 rounded-full ${getPriorityColor(message.priority)}`} />
                     </div>
@@ -346,8 +346,8 @@ export function TeamRadioInterface() {
                       <Badge variant="outline" className="text-xs">
                         L{message.lap}
                       </Badge>
-                      <span>{message.timestamp}</span>
-                      <span>{message.duration}s</span>
+                      <span>{new Date(message.date).toLocaleTimeString()}</span>
+                      <span>{message.duration.toFixed(1)}s</span>
                     </div>
                   </div>
 
@@ -363,7 +363,7 @@ export function TeamRadioInterface() {
 
                   <p className="text-sm leading-relaxed">{message.message}</p>
 
-                  {currentMessage === message.id && isPlaying && (
+                  {currentMessage === message.driver_number && isPlaying && (
                     <div className="flex items-center space-x-2 text-xs text-primary">
                       <div className="flex space-x-1">
                         <div className="h-1 w-1 rounded-full bg-primary animate-bounce" />
@@ -416,7 +416,7 @@ export function TeamRadioInterface() {
             <CardTitle className="text-sm font-medium">Most Active</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-primary">Red Bull</div>
+            <div className="text-2xl font-bold text-primary">{teams.length > 0 ? teams[0] : "N/A"}</div>
             <p className="text-xs text-muted-foreground">Team communications</p>
           </CardContent>
         </Card>

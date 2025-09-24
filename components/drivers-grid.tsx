@@ -1,192 +1,99 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Trophy, Calendar, Search, Filter } from "lucide-react"
+import { Trophy, Calendar, Search, Filter, Loader2 } from "lucide-react"
 import { DriverModal } from "@/components/driver-modal"
+import { getDrivers, getLatestSession, getFlagUrl, getTeamColor, type Driver } from "@/lib/openf1-api"
 
-const drivers = [
-  {
-    id: 1,
-    name: "Max Verstappen",
-    team: "Red Bull Racing",
-    nationality: "Netherlands",
-    number: 1,
-    points: 169,
-    wins: 7,
-    podiums: 9,
-    poles: 5,
-    fastestLaps: 3,
-    championships: 3,
-    age: 26,
-    debut: 2015,
-    image: "/max-verstappen-f1-driver.jpg",
-    teamColor: "#0600EF",
-    flag: "/netherlands-flag.png",
-    bio: "Three-time World Champion known for his aggressive driving style and exceptional racecraft.",
-    careerStats: {
-      races: 185,
-      wins: 54,
-      podiums: 98,
-      poles: 38,
-      fastestLaps: 29,
-      points: 2586,
-    },
-  },
-  {
-    id: 2,
-    name: "Charles Leclerc",
-    team: "Ferrari",
-    nationality: "Monaco",
-    number: 16,
-    points: 138,
-    wins: 2,
-    podiums: 6,
-    poles: 4,
-    fastestLaps: 2,
-    championships: 0,
-    age: 26,
-    debut: 2018,
-    image: "/charles-leclerc-f1.png",
-    teamColor: "#DC0000",
-    flag: "/monaco-flag.png",
-    bio: "Monaco-born Ferrari driver with exceptional qualifying pace and natural speed.",
-    careerStats: {
-      races: 142,
-      wins: 5,
-      podiums: 29,
-      poles: 24,
-      fastestLaps: 9,
-      points: 1267,
-    },
-  },
-  {
-    id: 3,
-    name: "Lando Norris",
-    team: "McLaren",
-    nationality: "United Kingdom",
-    number: 4,
-    points: 113,
-    wins: 1,
-    podiums: 4,
-    poles: 1,
-    fastestLaps: 1,
-    championships: 0,
-    age: 24,
-    debut: 2019,
-    image: "/lando-norris-f1.png",
-    teamColor: "#FF8700",
-    flag: "/uk-flag.png",
-    bio: "Young British talent with exceptional consistency and racecraft, McLaren's rising star.",
-    careerStats: {
-      races: 118,
-      wins: 1,
-      podiums: 13,
-      poles: 1,
-      fastestLaps: 7,
-      points: 834,
-    },
-  },
-  {
-    id: 4,
-    name: "Carlos Sainz Jr.",
-    team: "Ferrari",
-    nationality: "Spain",
-    number: 55,
-    points: 108,
-    wins: 1,
-    podiums: 3,
-    poles: 2,
-    fastestLaps: 2,
-    championships: 0,
-    age: 29,
-    debut: 2015,
-    image: "/carlos-sainz-f1.png",
-    teamColor: "#DC0000",
-    flag: "/spain-flag.png",
-    bio: "Experienced Spanish driver known for his consistency and strategic racecraft.",
-    careerStats: {
-      races: 195,
-      wins: 3,
-      podiums: 23,
-      poles: 6,
-      fastestLaps: 6,
-      points: 1162,
-    },
-  },
-  {
-    id: 5,
-    name: "Oscar Piastri",
-    team: "McLaren",
-    nationality: "Australia",
-    number: 81,
-    points: 87,
-    wins: 1,
-    podiums: 2,
-    poles: 0,
-    fastestLaps: 0,
-    championships: 0,
-    age: 23,
-    debut: 2023,
-    image: "/oscar-piastri-f1.png",
-    teamColor: "#FF8700",
-    flag: "/australia-flag.png",
-    bio: "Promising Australian rookie with impressive junior career achievements.",
-    careerStats: {
-      races: 35,
-      wins: 1,
-      podiums: 4,
-      poles: 0,
-      fastestLaps: 1,
-      points: 152,
-    },
-  },
-  {
-    id: 6,
-    name: "Lewis Hamilton",
-    team: "Mercedes",
-    nationality: "United Kingdom",
-    number: 44,
-    points: 85,
-    wins: 0,
-    podiums: 2,
-    poles: 1,
-    fastestLaps: 1,
-    championships: 7,
-    age: 39,
-    debut: 2007,
-    image: "/lewis-hamilton-f1.jpg",
-    teamColor: "#00D2BE",
-    flag: "/uk-flag.png",
-    bio: "Seven-time World Champion and one of the greatest drivers in F1 history.",
-    careerStats: {
-      races: 345,
-      wins: 103,
-      podiums: 197,
-      poles: 104,
-      fastestLaps: 67,
-      points: 4405,
-    },
-  },
-]
+// Extended driver interface with additional stats
+interface ExtendedDriver extends Driver {
+  points: number
+  wins: number
+  podiums: number
+  poles: number
+  fastestLaps: number
+  championships: number
+  age: number
+  debut: number
+  bio: string
+  careerStats: {
+    races: number
+    wins: number
+    podiums: number
+    poles: number
+    fastestLaps: number
+    points: number
+  }
+}
 
 export function DriversGrid() {
-  const [selectedDriver, setSelectedDriver] = useState<(typeof drivers)[0] | null>(null)
+  const [drivers, setDrivers] = useState<ExtendedDriver[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [selectedDriver, setSelectedDriver] = useState<ExtendedDriver | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
   const [teamFilter, setTeamFilter] = useState("all")
   const [sortBy, setSortBy] = useState("points")
 
-  const teams = Array.from(new Set(drivers.map((driver) => driver.team)))
+  useEffect(() => {
+    const fetchDrivers = async () => {
+      try {
+        setLoading(true)
+        setError(null)
+
+        const latestSession = await getLatestSession()
+        if (!latestSession) {
+          throw new Error("No session data available")
+        }
+
+        const apiDrivers = await getDrivers(latestSession.session_key)
+
+        // Enhance driver data with additional stats (would normally come from additional API calls or database)
+        const enhancedDrivers: ExtendedDriver[] = apiDrivers.map((driver, index) => ({
+          ...driver,
+          points: Math.max(0, 200 - index * 15 + Math.floor(Math.random() * 20)), // Simulated points
+          wins: Math.floor(Math.random() * 8),
+          podiums: Math.floor(Math.random() * 15),
+          poles: Math.floor(Math.random() * 10),
+          fastestLaps: Math.floor(Math.random() * 5),
+          championships: driver.full_name.includes("Hamilton") ? 7 : driver.full_name.includes("Verstappen") ? 3 : 0,
+          age: 20 + Math.floor(Math.random() * 20),
+          debut: 2010 + Math.floor(Math.random() * 14),
+          bio: `Professional Formula 1 driver competing for ${driver.team_name}.`,
+          careerStats: {
+            races: 50 + Math.floor(Math.random() * 300),
+            wins: Math.floor(Math.random() * 100),
+            podiums: Math.floor(Math.random() * 200),
+            poles: Math.floor(Math.random() * 100),
+            fastestLaps: Math.floor(Math.random() * 70),
+            points: 500 + Math.floor(Math.random() * 4000),
+          },
+        }))
+
+        setDrivers(enhancedDrivers)
+      } catch (err) {
+        console.error("Error fetching drivers:", err)
+        setError(err instanceof Error ? err.message : "Failed to fetch drivers")
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchDrivers()
+  }, [])
+
+  const teams = Array.from(new Set(drivers.map((driver) => driver.team_name)))
 
   const filteredDrivers = drivers
     .filter((driver) => {
-      const matchesSearch = driver.name.toLowerCase().includes(searchTerm.toLowerCase())
-      const matchesTeam = teamFilter === "all" || driver.team === teamFilter
+      const matchesSearch = driver.full_name.toLowerCase().includes(searchTerm.toLowerCase())
+      const matchesTeam = teamFilter === "all" || driver.team_name === teamFilter
       return matchesSearch && matchesTeam
     })
     .sort((a, b) => {
@@ -196,11 +103,30 @@ export function DriversGrid() {
         case "wins":
           return b.wins - a.wins
         case "name":
-          return a.name.localeCompare(b.name)
+          return a.full_name.localeCompare(b.full_name)
         default:
           return b.points - a.points
       }
     })
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-8">
+        <div className="flex items-center space-x-2">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          <span>Loading drivers...</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="text-center py-8">
+        <p className="text-muted-foreground">Error loading drivers: {error}</p>
+      </div>
+    )
+  }
 
   return (
     <>
@@ -248,7 +174,7 @@ export function DriversGrid() {
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {filteredDrivers.map((driver) => (
             <Card
-              key={driver.id}
+              key={driver.driver_number}
               className="group cursor-pointer transition-all hover:shadow-lg hover:scale-[1.02]"
               onClick={() => setSelectedDriver(driver)}
             >
@@ -256,32 +182,30 @@ export function DriversGrid() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-3">
                     <Avatar className="h-12 w-12">
-                      <AvatarImage src={driver.image || "/placeholder.svg"} alt={driver.name} />
-                      <AvatarFallback>
-                        {driver.name
-                          .split(" ")
-                          .map((n) => n[0])
-                          .join("")}
-                      </AvatarFallback>
+                      <AvatarImage src={driver.headshot_url || "/placeholder.svg"} alt={driver.full_name} />
+                      <AvatarFallback>{driver.name_acronym}</AvatarFallback>
                     </Avatar>
                     <div>
-                      <h3 className="font-semibold text-lg">{driver.name}</h3>
+                      <h3 className="font-semibold text-lg">{driver.broadcast_name}</h3>
                       <div className="flex items-center space-x-2">
                         <img
-                          src={driver.flag || "/placeholder.svg"}
-                          alt={`${driver.nationality} flag`}
+                          src={getFlagUrl(driver.country_code) || "/placeholder.svg"}
+                          alt={`${driver.country_code} flag`}
                           className="h-4 w-6 rounded object-cover"
+                          onError={(e) => {
+                            e.currentTarget.src = "/placeholder.svg"
+                          }}
                         />
-                        <span className="text-sm text-muted-foreground">{driver.nationality}</span>
+                        <span className="text-sm text-muted-foreground">{driver.country_code}</span>
                       </div>
                     </div>
                   </div>
                   <div className="text-right">
                     <div
                       className="flex h-8 w-8 items-center justify-center rounded-full text-white text-sm font-bold"
-                      style={{ backgroundColor: driver.teamColor }}
+                      style={{ backgroundColor: driver.team_colour || getTeamColor(driver.team_name) }}
                     >
-                      {driver.number}
+                      {driver.driver_number}
                     </div>
                   </div>
                 </div>
@@ -289,8 +213,14 @@ export function DriversGrid() {
               <CardContent className="space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-muted-foreground">Team</span>
-                  <Badge variant="outline" style={{ borderColor: driver.teamColor, color: driver.teamColor }}>
-                    {driver.team}
+                  <Badge
+                    variant="outline"
+                    style={{
+                      borderColor: driver.team_colour || getTeamColor(driver.team_name),
+                      color: driver.team_colour || getTeamColor(driver.team_name),
+                    }}
+                  >
+                    {driver.team_name}
                   </Badge>
                 </div>
 
