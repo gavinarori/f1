@@ -102,6 +102,86 @@ export interface Weather {
   wind_speed: number
 }
 
+// New interfaces for missing OpenF1 API endpoints
+export interface Interval {
+  date: string
+  driver_number: number
+  gap_to_leader: number
+  interval: number
+  meeting_key: number
+  session_key: number
+}
+
+export interface Location {
+  date: string
+  driver_number: number
+  meeting_key: number
+  session_key: number
+  x: number
+  y: number
+  z: number
+}
+
+export interface Meeting {
+  circuit_key: number
+  circuit_short_name: string
+  country_code: string
+  country_key: number
+  country_name: string
+  date_start: string
+  gmt_offset: string
+  location: string
+  meeting_key: number
+  meeting_name: string
+  meeting_official_name: string
+  year: number
+}
+
+export interface Overtake {
+  date: string
+  driver_number: number
+  meeting_key: number
+  session_key: number
+}
+
+export interface RaceControl {
+  category: string
+  date: string
+  driver_number?: number
+  flag: string
+  lap_number?: number
+  meeting_key: number
+  message: string
+  scope: string
+  sector?: number
+  session_key: number
+}
+
+export interface SessionResult {
+  driver_number: number
+  meeting_key: number
+  position: number
+  session_key: number
+}
+
+export interface StartingGrid {
+  driver_number: number
+  meeting_key: number
+  position: number
+  session_key: number
+}
+
+export interface Stint {
+  compound: string
+  driver_number: number
+  lap_end: number
+  lap_start: number
+  meeting_key: number
+  session_key: number
+  stint_number: number
+  tyre_age_at_start: number
+}
+
 // Utility function to make API requests with error handling
 async function fetchFromOpenF1<T>(endpoint: string, params: Record<string, any> = {}): Promise<T[]> {
   const url = new URL(`${OPENF1_BASE_URL}/${endpoint}`)
@@ -258,6 +338,147 @@ export async function getSessions(year?: number, meetingKey?: number): Promise<S
   }
 }
 
+// Get intervals (gaps between drivers)
+export async function getIntervals(sessionKey: number): Promise<Interval[]> {
+  try {
+    return await fetchFromOpenF1<Interval>("intervals", {
+      session_key: sessionKey,
+    })
+  } catch (error) {
+    console.error("Error fetching intervals:", error)
+    return []
+  }
+}
+
+// Get driver locations on track
+export async function getLocation(sessionKey: number, driverNumber?: number): Promise<Location[]> {
+  try {
+    const params: Record<string, any> = { session_key: sessionKey }
+    if (driverNumber) {
+      params.driver_number = driverNumber
+    }
+
+    return await fetchFromOpenF1<Location>("location", params)
+  } catch (error) {
+    console.error("Error fetching location:", error)
+    return []
+  }
+}
+
+// Get meetings (race weekends)
+export async function getMeetings(year?: number, countryCode?: string): Promise<Meeting[]> {
+  try {
+    const params: Record<string, any> = {}
+    if (year) params.year = year
+    if (countryCode) params.country_code = countryCode
+
+    return await fetchFromOpenF1<Meeting>("meetings", params)
+  } catch (error) {
+    console.error("Error fetching meetings:", error)
+    return []
+  }
+}
+
+// Get overtakes
+export async function getOvertakes(sessionKey: number): Promise<Overtake[]> {
+  try {
+    return await fetchFromOpenF1<Overtake>("overtakes", {
+      session_key: sessionKey,
+    })
+  } catch (error) {
+    console.error("Error fetching overtakes:", error)
+    return []
+  }
+}
+
+// Get race control messages
+export async function getRaceControl(sessionKey: number): Promise<RaceControl[]> {
+  try {
+    return await fetchFromOpenF1<RaceControl>("race_control", {
+      session_key: sessionKey,
+    })
+  } catch (error) {
+    console.error("Error fetching race control:", error)
+    return []
+  }
+}
+
+// Get session results
+export async function getSessionResults(sessionKey: number): Promise<SessionResult[]> {
+  try {
+    return await fetchFromOpenF1<SessionResult>("session_result", {
+      session_key: sessionKey,
+    })
+  } catch (error) {
+    console.error("Error fetching session results:", error)
+    return []
+  }
+}
+
+// Get starting grid
+export async function getStartingGrid(sessionKey: number): Promise<StartingGrid[]> {
+  try {
+    return await fetchFromOpenF1<StartingGrid>("starting_grid", {
+      session_key: sessionKey,
+    })
+  } catch (error) {
+    console.error("Error fetching starting grid:", error)
+    return []
+  }
+}
+
+// Get stint data
+export async function getStints(sessionKey: number, driverNumber?: number): Promise<Stint[]> {
+  try {
+    const params: Record<string, any> = { session_key: sessionKey }
+    if (driverNumber) {
+      params.driver_number = driverNumber
+    }
+
+    return await fetchFromOpenF1<Stint>("stints", params)
+  } catch (error) {
+    console.error("Error fetching stints:", error)
+    return []
+  }
+}
+
+// Get comprehensive race data for a session
+export async function getComprehensiveRaceData(sessionKey: number) {
+  try {
+    const [drivers, positions, intervals, laps, pitStops, weather, raceControl, overtakes, stints] = await Promise.all([
+      getDrivers(sessionKey),
+      getPositions(sessionKey),
+      getIntervals(sessionKey),
+      getLaps(sessionKey),
+      getPitStops(sessionKey),
+      getWeather(sessionKey),
+      getRaceControl(sessionKey),
+      getOvertakes(sessionKey),
+      getStints(sessionKey),
+    ])
+
+    return {
+      drivers,
+      positions,
+      intervals,
+      laps,
+      pitStops,
+      weather,
+      raceControl,
+      overtakes,
+      stints,
+    }
+  } catch (error) {
+    console.error("Error fetching comprehensive race data:", error)
+    return null
+  }
+}
+
+// Get current season meetings
+export async function getCurrentSeasonMeetings(): Promise<Meeting[]> {
+  return getMeetings(new Date().getFullYear())
+}
+
 // Helper function to format lap time from seconds to MM:SS.mmm
 export function formatLapTime(seconds: number): string {
   if (!seconds || seconds <= 0) return "--:---.---"
@@ -289,4 +510,32 @@ export function getTeamColor(teamName: string, fallback = "#6B7280"): string {
 // Helper function to get country flag URL
 export function getFlagUrl(countryCode: string): string {
   return `/flags/${countryCode.toLowerCase()}.png`
+}
+
+// Helper function to get tyre compound color
+export function getTyreCompoundColor(compound: string): string {
+  const compoundColors: Record<string, string> = {
+    SOFT: "#FF3333",
+    MEDIUM: "#FFD700",
+    HARD: "#FFFFFF",
+    INTERMEDIATE: "#00FF00",
+    WET: "#0066FF",
+  }
+
+  return compoundColors[compound.toUpperCase()] || "#6B7280"
+}
+
+// Helper function to format race control message
+export function formatRaceControlMessage(message: RaceControl): string {
+  let formatted = message.message
+
+  if (message.driver_number) {
+    formatted = `#${message.driver_number} - ${formatted}`
+  }
+
+  if (message.lap_number) {
+    formatted = `Lap ${message.lap_number}: ${formatted}`
+  }
+
+  return formatted
 }
